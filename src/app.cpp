@@ -830,6 +830,23 @@ void App::run() {
         link_open = false;  // clicking outside dismisses
         return true;
       }
+      // The outline panel is an overlay: it is drawn on top of the document,
+      // so a click on it must navigate - and must not fall through to whatever
+      // document content hides underneath (a callout title band would fold, a
+      // link would open its dialog).  Hover already gave the panel priority;
+      // clicks now do too.
+      if (toc_open && toc_panel_w > 0 && e.my >= 1 &&
+          e.mx >= term.caps.cols - toc_panel_w) {
+        int idx = toc_off + (e.my - 1);
+        if (idx >= 0 && idx < (int)outline.size()) {
+          toc_sel = idx;
+          view.open_fold_path(outline[(size_t)idx].path);
+          view.scroll_to(
+              std::max(0, view.row_of_block(outline[(size_t)idx].block) - 1));
+          return true;
+        }
+        return false;  // an empty panel row is still panel, not document
+      }
       std::string url;
       if (view.link_at(e.mx, e.my, url)) {
         link_url = url;
@@ -848,15 +865,6 @@ void App::run() {
       int s0 = view.scroll_top();
       view.scroll_to((int)std::lround(frac * max_scroll));
       return view.scroll_top() != s0;
-    }
-    if (!e.drag && toc_open && toc_panel_w > 0 && e.my >= 1 && e.mx >= term.caps.cols - toc_panel_w) {
-      int idx = toc_off + (e.my - 1);
-      if (idx >= 0 && idx < (int)outline.size()) {
-        toc_sel = idx;
-        view.open_fold_path(outline[(size_t)idx].path);
-        view.scroll_to(std::max(0, view.row_of_block(outline[(size_t)idx].block) - 1));
-        return true;
-      }
     }
     return false;
   };

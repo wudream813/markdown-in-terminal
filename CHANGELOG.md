@@ -7,6 +7,15 @@ predate this file, so they are summarised from what their commits did.
 
 ## [Unreleased]
 
+### Fixed
+
+* **A click on the outline panel could fold the callout underneath it instead
+  of navigating.**  The outline is an overlay drawn on top of the document,
+  but clicks were tested against links and callout title bands first - and the
+  body runs full width under the panel, so an entry sharing a row with a title
+  band lost to the fold ("大纲点击的优先级低于折叠框").  Panel clicks win now,
+  the way hover always did (`tools/toc_click_test.py`).
+
 ## [0.3.27] — 2026-11-27
 
 An audit pass fixed the cases where content silently disappeared and the ones
