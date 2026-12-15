@@ -1,9 +1,12 @@
 // render.cpp : layout + drawing for DocView.
 #include "render.h"
 
+#include "font.h"
+
 #include "platform.h"
 
 #include <algorithm>
+#include <climits>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -1210,6 +1213,38 @@ int DocView::layout_range(size_t first, size_t last, int row, std::vector<BlockL
         int marker_w = (int)hashes.size() + 1;
         int text_x = 1 + marker_w;
         row += (bi == 0 ? 0 : 1);
+        if (prop_) {
+          // Proportional faces: headings 1 and 2 in their own bigger face
+          // (PropFonts::kH1 / kH2, two rows a line), the rest in the body
+          // face.  A formula or a picture keeps the body size: its bitmap is
+          // made for the cell height.
+          int face = b.level == 1 ? 1 : b.level == 2 ? 2 : 0;
+          for (const Span& sp : b.spans)
+            if (sp.kind == Span::Math || sp.kind == Span::Image) face = 0;
+          long cell_u = (long)std::max(1, cell_w()) * 64;
+          long mark_u = prop_->face(face)->text_u(hashes + " ", PropFont::Bold);
+          int tx = 1 + (int)((mark_u + cell_u - 1) / cell_u);
+          std::vector<Line> lines;
+          prop_face_ = face;
+          build_lines(b.spans, tx, content_w_ - tx, base, lines);
+          prop_face_ = 0;
+          for (size_t li2 = 0; li2 < lines.size(); li2++) {
+            if (li2 == 0) { lines[li2].marker = hashes + " "; lines[li2].marker_w = tx - 1; }
+            if (face) lines[li2].rows = std::max(lines[li2].rows, 2);
+            lines[li2].row = row - bl.row;
+            row += lines[li2].rows;
+            bl.lines.push_back(std::move(lines[li2]));
+          }
+          if (b.level <= 2) {
+            Line rule;
+            rule.kind = Line::Rule;
+            rule.row = row - bl.row;
+            bl.lines.push_back(rule);
+            row++;
+            row += (b.level == 1 ? 1 : 0);
+          }
+          break;
+        }
         // The page renderer draws headings 1-2 at twice the size.  Only plain
         // ones: a formula, a picture or a link inside would need its bitmap
         // and its hit box scaled as well, and keeps the normal size instead.
@@ -1756,11 +1791,13 @@ std::string DocView::layout_signature() const {
                  l.bar_rgb.g, l.bar_rgb.b, l.band_bg.r, l.band_bg.g, l.band_bg.b, l.band_hover.r,
                  l.band_hover.g, l.band_hover.b, l.arrow_rgb.r, l.arrow_rgb.g, l.arrow_rgb.b);
       for (const RGB& c : l.bar_rgbs) out += fmt(" %02x%02x%02x", c.r, c.g, c.b);
-      for (const Run& r : l.runs)
+      for (const Run& r : l.runs) {
         out += fmt("[%d,%d,%d,%d%02x%02x%02x k%d %d%d%d%d%d%d i%d %s:%s]", r.x, r.width, r.rows,
                    r.style.has_color ? 1 : 0, r.style.color.r, r.style.color.g, r.style.color.b,
                    (int)r.style.kind, r.style.bold, r.style.italic, r.style.strike, r.style.underline,
                    r.style.dim, r.style.is_link, r.img >= 0 ? 1 : 0, r.style.link().c_str(), r.text.c_str());
+        if (r.px >= 0) out += fmt("@%d", r.px);   // proportional runs: the pixel position too
+      }
       for (const TCell& c : l.cells) out += fmt("{%d,%d:%s}", c.x, c.width, c.text.c_str());
       out += "\n";
     }
@@ -2113,6 +2150,24 @@ void DocView::directive_layout(BlockLayout& bl, const Block& b, int& row, int in
     for (size_t k = first; k < bl.lines.size(); k++) {
       Line& l = bl.lines[k];
       if (l.runs.empty()) continue;
+      if (prop_line(l)) {
+        // proportional: aligned to the pixel, not to the cell
+        long cu = (long)std::max(1, cell_w()) * 64;
+        long minu = LONG_MAX, maxu = 0;
+        for (const auto& r : l.runs) {
+          long a = r.px >= 0 ? r.px : r.x * cu;
+          long e = a + (r.px >= 0 ? run_u(r, l.face) : r.width * cu);
+          minu = std::min(minu, a);
+          maxu = std::max(maxu, e);
+        }
+        long du = al == Align::Center ? (content_w_ * cu - (maxu - minu)) / 2 - minu
+                                      : (content_w_ - 1) * cu - maxu;
+        for (auto& r : l.runs) {
+          if (r.px < 0) { r.x += (int)(du / cu); continue; }
+          set_run_px(r, r.px + du, run_u(r, l.face));
+        }
+        continue;
+      }
       int minx = 1 << 30, maxx = 0;
       for (const auto& r : l.runs) {
         if (r.width <= 0 && r.text.empty()) continue;
@@ -2140,6 +2195,10 @@ void DocView::directive_layout(BlockLayout& bl, const Block& b, int& row, int in
       r.x = std::max(1, content_w_ - 1 - r.width);
       r.style.has_color = true;
       r.style.color = theme_.muted;
+      if (prop_) {   // flush with the right edge of the proportional text
+        long cu = (long)std::max(1, cell_w()) * 64, w = run_u(r, 0);
+        set_run_px(r, std::max(cu, (content_w_ - 1) * cu - w), w);
+      }
       l.runs.push_back(r);
       l.bars = bars;
       l.bar_rgbs = bar_cols;
@@ -2283,10 +2342,49 @@ void DocView::directive_child_layout(BlockLayout& bl, const Block& sb, int& row,
   }
 }
 
+bool DocView::prop_line(const Line& l) {
+  for (const Run& r : l.runs)
+    if (r.px >= 0) return true;
+  return false;
+}
+
+// The advance of a laid-out run in 1/64 px, measured the way build_lines did.
+long DocView::run_u(const Run& r, int face) const {
+  long cu = (long)std::max(1, cell_w()) * 64;
+  if (r.img >= 0 && r.img < (int)assets_.size()) return (long)assets_[(size_t)r.img]->px_w * 64;
+  if (!prop_) return r.width * cu;
+  if (r.style.kind == Span::Code && face == 0) return str_width(r.text) * cu;
+  int st = r.style.kind == Span::Code ? 0
+         : (r.style.bold ? PropFont::Bold : 0) | (r.style.italic ? PropFont::Italic : 0);
+  return prop_->face(face)->text_u(r.text, st);
+}
+
+void DocView::set_run_px(Run& r, long u, long w) const {
+  long cu = (long)std::max(1, cell_w()) * 64;
+  if (u < 0) u = 0;
+  r.px = (int)u;
+  r.x = (int)(u / cu);
+  r.width = std::max(1, (int)((u + std::max(0L, w) + cu - 1) / cu) - r.x);
+}
+
 void DocView::build_lines(const std::vector<Span>& spans, int indent, int width, const Span& base,
                           std::vector<Line>& out) {
   if (width <= 4) width = 4;
   int cw = std::max(1, cell_w()), chh = std::max(1, cell_h());
+  // Page renderer with proportional faces: every width below is in 1/64 px
+  // (PropFont units) instead of cells, and the runs get pixel positions.
+  PropFont* pf = prop_ ? prop_->face(prop_face_) : nullptr;
+  const long cell_u = (long)cw * 64;
+  const bool mono_code = prop_face_ == 0;   // body code spans keep the cell font
+  auto pstyle = [](const RunStyle& st) {
+    return (st.bold ? PropFont::Bold : 0) | (st.italic ? PropFont::Italic : 0);
+  };
+  auto text_w = [&](const std::string& t, const RunStyle& st) -> int {
+    if (!pf) return str_width(t);
+    if (st.kind == Span::Code && mono_code) return (int)(str_width(t) * cell_u);
+    return (int)pf->text_u(t, st.kind == Span::Code ? 0 : pstyle(st));
+  };
+  const long wlimit = pf ? width * cell_u : width;
   struct Atom {
     std::string text;
     RunStyle style;  // converted once per span (a link is looked up once, not per word)
@@ -2337,7 +2435,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
             Atom a;
             a.text = cur;
             a.style = rstyle;
-            a.w = cur_w;
+            a.w = pf ? text_w(cur, rstyle) : cur_w;
             a.brk = true;
             atoms.push_back(std::move(a));
             cur.clear();
@@ -2363,7 +2461,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
             Atom a;
             a.text = " ";
             a.space = true;
-            a.w = 1;
+            a.w = pf ? pf->advance_u(' ', pstyle(rstyle)) : 1;
             a.brk = true;
             a.style = rstyle;
             atoms.push_back(std::move(a));
@@ -2374,7 +2472,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
             Atom a;
             a.text.assign(t, save, i - save);
             a.style = rstyle;
-            a.w = 2;
+            a.w = pf ? text_w(a.text, rstyle) : 2;
             a.brk = true;
             atoms.push_back(std::move(a));
             continue;
@@ -2389,7 +2487,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
         Atom a;
         a.text = " " + sp.text + " ";
         a.style = rstyle;
-        a.w = str_width(a.text);
+        a.w = text_w(a.text, rstyle);
         a.brk = true;
         atoms.push_back(std::move(a));
         break;
@@ -2411,9 +2509,9 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
         auto asset = asset_for_math(sp.tex, false, maxw, maxh);
         if (asset->failed) {
           a.text = " " + latex_to_unicode(sp.tex, false) + " ";
-          a.w = str_width(a.text);
           a.style.has_color = true;
           a.style.color = theme_.math_fg;
+          a.w = text_w(a.text, a.style);
           atoms.push_back(std::move(a));
         } else {
           a.img = (int)assets_.size();
@@ -2421,7 +2519,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
           a.px_w = asset->px_w;
           a.px_h = asset->px_h;
           a.baseline = asset->baseline_px;
-          a.w = std::max(1, (int)std::ceil((double)asset->px_w / cw));
+          a.w = pf ? asset->px_w * 64 : std::max(1, (int)std::ceil((double)asset->px_w / cw));
           atoms.push_back(std::move(a));
         }
         break;
@@ -2432,7 +2530,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
           a.text = "[" + (sp.text.empty() ? std::string("image") : sp.text) + "]";
           a.style.has_color = true;
           a.style.color = theme_.link;
-          a.w = str_width(a.text);
+          a.w = text_w(a.text, a.style);
           atoms.push_back(std::move(a));
           break;
         }
@@ -2448,14 +2546,14 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
           a.text = "[" + (sp.text.empty() ? asset->err : sp.text) + "]";
           a.style.has_color = true;
           a.style.color = theme_.muted;
-          a.w = str_width(a.text);
+          a.w = text_w(a.text, a.style);
           atoms.push_back(std::move(a));
         } else {
           a.img = (int)assets_.size();
           assets_.push_back(asset);
           a.px_w = asset->px_w;
           a.px_h = asset->px_h;
-          a.w = std::max(1, (int)std::ceil((double)asset->px_w / cw));
+          a.w = pf ? asset->px_w * 64 : std::max(1, (int)std::ceil((double)asset->px_w / cw));
           atoms.push_back(std::move(a));
         }
         break;
@@ -2479,7 +2577,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
   {
     long total_w = 0;
     for (const Atom& a : atoms) total_w += a.w;
-    lines.reserve((size_t)(total_w / width) + 2);
+    lines.reserve((size_t)(total_w / wlimit) + 2);
   }
   Line cur;
   int x = 0;
@@ -2523,15 +2621,20 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
       r.text = " ";
       r.style = a.style;
       r.x = x;
-      r.width = 1;
+      r.width = a.w;
+      // proportional: a space joins only a run in the same face, which draws
+      // it exactly as wide as it was measured
       if (!cur.runs.empty() && cur.runs.back().img < 0 && cur.runs.back().style.has_color == r.style.has_color &&
-          cur.runs.back().style.color == r.style.color) {
+          cur.runs.back().style.color == r.style.color &&
+          (!pf || (cur.runs.back().style.bold == r.style.bold &&
+                   cur.runs.back().style.italic == r.style.italic &&
+                   cur.runs.back().style.kind == r.style.kind))) {
         cur.runs.back().text += " ";
-        cur.runs.back().width += 1;
+        cur.runs.back().width += a.w;
       } else {
         cur.runs.push_back(std::move(r));
       }
-      x += 1;
+      x += a.w;
     }
   };
   auto trim_line = [&]() {
@@ -2539,7 +2642,8 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
       while (!cur.runs.empty()) {
         Run& r = cur.runs.back();
         std::string t = rtrim(r.text);
-        int removed = r.width - str_width(t);
+        int removed = pf ? (t.size() < r.text.size() ? text_w(r.text.substr(t.size()), r.style) : 0)
+                         : r.width - str_width(t);
         if (removed > 0) { r.text = t; r.width -= removed; }
         if (r.text.empty()) cur.runs.pop_back();
         else break;
@@ -2599,7 +2703,7 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
       i++;
       continue;
     }
-    if (x + a.w > width && x > 0) {
+    if (x + a.w > wlimit && x > 0) {
       // wrap
       trim_line();
       cur.row = (int)lines.size();
@@ -2617,6 +2721,12 @@ void DocView::build_lines(const std::vector<Span>& spans, int indent, int width,
   }
   for (auto& l : lines) {
     l.row = 0;
+    if (pf) {
+      // pixel position from the origin column, and the cells it touches
+      l.face = (uint8_t)prop_face_;
+      for (auto& r : l.runs) set_run_px(r, indent * cell_u + r.x, r.width);
+      continue;
+    }
     for (auto& r : l.runs) r.x += indent;
   }
   for (auto& l : lines) out.push_back(std::move(l));

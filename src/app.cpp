@@ -355,6 +355,13 @@ void App::render() {
   // G and then a resize (or the two arriving together, while a big document
   // is still being laid out): the end stays in view, whatever the new height.
   bool pinned_end = view.at_end();
+  if (page_active && page_.init(term.caps.cell_w, term.caps.cell_h) &&
+      view.set_prop_fonts(page_.prop())) {
+    // a new cell size means new faces, and text measured in the old ones
+    int anchor = view.block_at_row(view.scroll_top());
+    view.relayout();
+    if (anchor >= 0 && !pinned_end) view.scroll_to(view.row_of_block(anchor));
+  }
   view.set_width(vcols);
   view.set_view_rows(vrows);
   if (pinned_end) view.scroll_end();
@@ -681,7 +688,8 @@ void App::render_page() {
     int pw = std::min(74, vcols - 4), ph = std::min(20, vrows - 2);
     covers.push_back(PageRect{(vcols - pw) / 2, (vrows - ph) / 2, pw, ph});
   }
-  page_.paint(scr, view.images(), view.big_texts(), covers, vrows, false, page_img_);
+  page_.paint(scr, view.images(), view.big_texts(), view.prop_texts(), covers, vrows, false,
+              page_img_);
 
   bool sync = scr.sync_update();
   std::string out;
@@ -733,6 +741,7 @@ bool App::set_page_mode(bool on) {
   RenderOptions ro = view.options();
   ro.big_headings = on;
   view.set_options(ro);
+  view.set_prop_fonts(on ? page_.prop() : nullptr);
   view.relayout();
   if (anchor >= 0) view.scroll_to(view.row_of_block(anchor) + std::max(0, offset));
   if (on) {
@@ -743,6 +752,8 @@ bool App::set_page_mode(bool on) {
     term.clear_images();
     scr.invalidate();        // the full text frame paints over sixel / iTerm2 strips
   }
+  if (on && !page_.prop() && !page_.prop_error().empty())
+    set_status(std::string(tr("proportional text off: ", "比例字体未启用：")) + page_.prop_error(), 8.0);
   needs_frame = true;
   return true;
 }
@@ -1330,6 +1341,7 @@ int run_app(const AppOptions& opts) {
     app.set_status(tr("watching for changes  |  ? for help",
                       "已监视文件变化  |  ? 查看帮助"), 4);
   }
+  app.page_.set_prop_font(opts.page_font);
   if (opts.render == "image") app.set_page_mode(true);   // complains in the status bar
   app.run();
   app.term.shutdown();
@@ -1660,6 +1672,18 @@ static bool render_screenshot(App* placeholder, const AppOptions& opt, std::stri
   ro.big_headings = (opt.render == "image");
   ro.code_fit = opt.code_fit;
   view.set_options(ro);
+  // The page renderer's fonts come first: with proportional text the layout
+  // measures in them.
+  PageRaster pr;
+  std::string ferr;
+  pr.set_prop_font(opt.render == "image" ? opt.page_font : "mono");
+  if (!pr.init(cell_w, cell_h, &ferr)) { *err = ferr; return false; }
+  if (opt.render == "image") {
+    view.set_prop_fonts(pr.prop());
+    if (!pr.prop() && !pr.prop_error().empty())
+      fprintf(stderr, "mdt: %s%s\n", tr("proportional text off: ", "比例字体未启用："),
+              pr.prop_error().c_str());
+  }
   view.set_width(cols);
   view.set_view_rows(rows - 1);
   view.set_document(std::move(doc), path, dir_name(abs_path(path)));
@@ -1676,9 +1700,6 @@ static bool render_screenshot(App* placeholder, const AppOptions& opt, std::stri
   scr.fill_rect(0, rows - 1, cols, 1, theme.status_bg);
   scr.put_str(0, rows - 1, bar, theme.status_fg, theme.status_bg);
 
-  PageRaster pr;
-  std::string ferr;
-  if (!pr.init(cell_w, cell_h, &ferr)) { *err = ferr; return false; }
   if (getenv("MDT_DEBUG_CELLMATH")) {
     fprintf(stderr, "[mdt] screenshot: %zu placed images, cell %dx%d px\n",
             view.images().size(), cell_w, cell_h);
@@ -1693,15 +1714,18 @@ static bool render_screenshot(App* placeholder, const AppOptions& opt, std::stri
   bool snap_subcell = getenv("MDT_SNAP_SUBCELL") != nullptr;
   Image img;
   std::vector<PageRect> covers{PageRect{0, rows - 1, cols, 1}};   // the status bar
-  pr.paint(scr, view.images(), view.big_texts(), covers, rows - 1, snap_subcell, img);
+  pr.paint(scr, view.images(), view.big_texts(), view.prop_texts(), covers, rows - 1, snap_subcell,
+           img);
   auto png = png_encode(img.rgba.data(), img.w, img.h);
   std::string out = opt.screenshot;
   FILE* f = plat::open_file(out, "wb");
   if (!f) { *err = std::string(tr("cannot write ", "无法写入 ")) + out; return false; }
   fwrite(png.data(), 1, png.size(), f);
   fclose(f);
+  std::string font = pr.font_path();
+  if (pr.prop()) font += ", " + pr.prop()->body.path();
   printf(tr("wrote %s (%dx%d px, font %s)\n", "已写入 %s（%dx%d 像素，字体 %s）\n"), out.c_str(),
-         img.w, img.h, pr.font_path().c_str());
+         img.w, img.h, font.c_str());
   return true;
 }
 
@@ -1717,6 +1741,8 @@ void print_usage() {
       "  --math=katex|unicode|off             maths engine (default: katex, built in)\n"
       "  --render=text|image                  image: draw the whole page as a picture,\n"
       "                                       headings enlarged (experimental; key p)\n"
+      "  --page-font=sans|mono|FILE           the page's text: a proportional system\n"
+      "                                       font (default), the cell font, or a file\n"
       "  --no-color                           monochrome output\n"
       "  --line-numbers                       line numbers inside code blocks\n"
       "  --no-syntax                          plain code blocks (no highlighting)\n"
@@ -1768,6 +1794,8 @@ void print_usage() {
       "  --math=katex|unicode|off             公式引擎（默认 katex，内嵌）\n"
       "  --render=text|image                  image：整页画成图像、标题放大\n"
       "                                       （实验性；按 p 切换）\n"
+      "  --page-font=sans|mono|文件           整页图形模式的正文字体：系统比例字体\n"
+      "                                       （默认）、等宽格子字体，或指定字体文件\n"
       "  --no-color                           单色输出\n"
       "  --line-numbers                       代码块里显示行号\n"
       "  --no-syntax                          代码块不做语法高亮\n"

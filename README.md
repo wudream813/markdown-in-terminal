@@ -534,9 +534,9 @@ mdt --render=image notes.md      # or press p while reading
 ```
 
 By default mdt hands the terminal text, and the terminal draws it with its own
-font.  With `--render=image` mdt draws the whole screen itself - the text in a
-monospace font of its own, pictures and formulas at their exact pixel
-position, level 1 and 2 headings at twice the size - and sends the result
+font.  With `--render=image` mdt draws the whole screen itself - prose in a
+proportional font, pictures and formulas at their exact pixel position, level
+1 and 2 headings at twice and one and a half times the size - and sends the result
 through the graphics protocol (kitty, iTerm2 or sixel), one strip per text
 row.  Only the rows that changed are sent, and a row the terminal has seen
 recently is reused rather than sent again: scrolling a line costs one new row,
@@ -558,6 +558,33 @@ What it needs and what it does not do:
   (an image on the last row would scroll the screen).
 * `--screenshot` honours it, so `--render=image --screenshot=out.png` is
   exactly what the terminal would show.  In the settings file: `render = image`.
+
+**Proportional text.**  Since 0.3.28 the page renderer typesets prose the way
+a word processor does rather than in a grid: each line is wrapped by the real
+advance widths of a proportional face, so an `i` takes a third of the room of
+a `W`, and centred or right-aligned text sits on the pixel.
+
+```sh
+mdt --render=image notes.md                          # sans (the default)
+mdt --render=image --page-font=mono notes.md         # the cell font, as in 0.3.27
+mdt --render=image --page-font=~/fonts/Inter-Regular.ttf notes.md
+```
+
+* **which face.**  `sans` takes the first one the system has: Segoe UI,
+  Helvetica, Arial, DejaVu Sans, Noto Sans, Liberation Sans, ...  A path names
+  a TrueType file; files of the same family beside it (`Inter-Bold.ttf`,
+  `Inter-Italic.ttf`, ...) give bold and italic.  A style with no file is
+  synthesised (bold by smearing, italic by shearing), and characters the face
+  lacks - CJK, for example - come from the CJK fallback.  In the settings file:
+  `page_font = sans`.
+* **what stays monospace.**  Code blocks, inline code, tables and anything
+  else that lines up in columns keep the cell font, because their meaning
+  depends on it.  So do the status bar, the outline and the dialogs.
+* **clicks follow the text.**  A link is hit-tested where its words are drawn,
+  not at the cell its text would have had in a grid.
+* **when no face is found** (or the file cannot be read) mdt says so - in the
+  status bar while reading, on stderr with `--screenshot` - and uses the cell
+  font, exactly as before.
 
 ## How the maths pipeline works
 

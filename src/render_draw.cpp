@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "render.h"
+#include "font.h"
 
 namespace mdt {
 
@@ -299,6 +300,66 @@ void DocView::draw_line(Screen& scr, int x0, int y0, int w, const Line& line, in
         break;
       }
       RGB lbg = draw_line_chrome(scr, x0, sy, line);
+      bool prop = false;
+      for (const Run& r : line.runs)
+        if (r.px >= 0) { prop = true; break; }
+      if (prop) {
+        // Proportional text (page renderer): the grid keeps the background
+        // and whatever is still cell-based (list markers, labels); the
+        // glyphs go to PageRaster at their pixel positions.
+        long cell_u = (long)std::max(1, cell_w()) * 64;
+        PropText pt;
+        pt.x0_px = x0 * std::max(1, cell_w());
+        pt.y = sy;
+        pt.face = line.face;
+        pt.rows = line.face ? 2 : 1;
+        pt.clip_y0 = clip_y0_;
+        pt.clip_y1 = clip_y1_;
+        if (!line.marker.empty()) {
+          PropText::Piece pc;
+          pc.text = line.marker;
+          pc.fg = theme_.muted;
+          pc.style = PropFont::Bold;
+          pc.attr = A_DIM;
+          pc.px_u = cell_u;
+          pt.pieces.push_back(std::move(pc));
+        }
+        for (const Run& r : line.runs) {
+          if (r.img >= 0) continue;
+          RGB fg = r.style.has_color ? r.style.color : theme_.fg;
+          bool code = r.style.kind == Span::Code;
+          if (code && !r.style.has_color) fg = theme_.code_fg;
+          uint8_t attr = 0;
+          if (r.style.underline) attr |= A_UNDER;
+          if (r.style.strike) attr |= A_STRIKE;
+          if (r.style.dim) attr |= A_DIM;
+          if (r.px < 0) {   // a cell run on a proportional line
+            if (r.style.bold) attr |= A_BOLD;
+            if (r.style.italic) attr |= A_ITALIC;
+            scr.put_str(x0 + r.x, sy, r.text, fg, lbg, attr);
+            continue;
+          }
+          PropText::Piece pc;
+          pc.text = r.text;
+          pc.fg = fg;
+          pc.attr = attr;
+          pc.px_u = r.px;
+          if (code) {
+            pc.has_wash = true;
+            pc.wash = theme_.flat_bg
+                          ? RGB{(uint8_t)((lbg.r * 90 + theme_.code_fg.r * 10) / 100),
+                                (uint8_t)((lbg.g * 90 + theme_.code_fg.g * 10) / 100),
+                                (uint8_t)((lbg.b * 90 + theme_.code_fg.b * 10) / 100)}
+                          : theme_.code_bg;
+            pc.mono = line.face == 0;
+          } else {
+            pc.style = (r.style.bold ? PropFont::Bold : 0) | (r.style.italic ? PropFont::Italic : 0);
+          }
+          pt.pieces.push_back(std::move(pc));
+        }
+        prop_texts_.push_back(std::move(pt));
+        break;
+      }
       if (!line.marker.empty())  // dimmed "#" before a heading
         scr.put_str(x0 + 1, sy, line.marker, theme_.muted, lbg, A_DIM);
       for (const Run& r : line.runs) {
@@ -636,11 +697,13 @@ void DocView::draw(Screen& scr, int x0, int y0, int w, int h, int scroll_row) {
   }
   images_.clear();
   big_texts_.clear();
+  prop_texts_.clear();
   clip_y0_ = y0;
   clip_y1_ = y0 + h;
   cell_assets_.clear();  // rebuilt with the frame (see place_cell_math)
   scr.fill_rect(x0, y0, w, h, theme_.bg);
   int chh = std::max(1, cell_h());
+  int chw = std::max(1, cell_w());
   // Start at the first block on screen instead of walking 200,000 of them.
   int first_bi = std::max(0, block_at_row(scroll_row));
   if ((size_t)first_bi >= layout_.size() || layout_[(size_t)first_bi].block != first_bi) first_bi = 0;
@@ -794,6 +857,11 @@ void DocView::draw(Screen& scr, int x0, int y0, int w, int h, int scroll_row) {
           im.rows = kitty_src ? src_h / chh : a->rows;
           im.sub_x = 0;
           im.sub_y = sub;
+          if (r.px >= 0) {   // proportional line: the exact pixel column
+            int px = (r.px + 32) >> 6;
+            im.x = x0 + px / chw;
+            im.sub_x = px % chw;
+          }
           if (kitty_src && (src_y > 0 || src_h < a->px_h)) {
             im.src_x = 0; im.src_y = src_y; im.src_w = a->px_w; im.src_h = src_h;
           }

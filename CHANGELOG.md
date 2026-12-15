@@ -5,7 +5,41 @@ project uses semantic versioning. The version lives in `VERSION`; the Makefile,
 CMakeLists and `mdt --version` all read it from there. The releases before 0.3.8
 predate this file, so they are summarised from what their commits did.
 
-## [Unreleased]
+## [0.3.28] — 2026-12-15
+
+The second version of the page renderer (issue #4): `--render=image` now
+typesets prose in a proportional font instead of a grid.
+
+### Added
+
+* **Proportional text in the page renderer.**  Paragraphs, lists, quotes,
+  callouts and headings are wrapped by the real advance widths of a
+  proportional face, measured in 1/64 pixel, so an `i` takes a third of the
+  room of a `W` and centred / right-aligned text (directives, epigraph
+  labels) sits on the pixel.  Level 1 and 2 headings are set at twice and one
+  and a half times the body size.  Code blocks, inline code and tables keep
+  the cell font.  Links are hit-tested where their words are drawn.
+* **`--page-font=sans|mono|FILE`** (settings file: `page_font`).  `sans`, the
+  default, takes the first of Segoe UI, Helvetica, Arial, DejaVu Sans, Noto
+  Sans, Liberation Sans ... the system has; `mono` is the 0.3.27 renderer,
+  pixel for pixel; a path names a TrueType file, and files of the same family
+  beside it (`Foo-Bold.ttf`, `Foo-Italic.ttf`, ...) give the other styles.  A
+  missing style is synthesised (bold by smearing, italic by shearing),
+  mathematical alphanumerics fold to their letter in the right style, and
+  characters the face lacks come from the CJK fallback.  Without a usable
+  face mdt says so (status bar, or stderr with `--screenshot`) and uses the
+  cell font.
+* `tools/page_font_test.py` checks the widths, the styles, the heading sizes,
+  the right edge and a click on a link; `refresh-check ... page` checks that
+  a partial relayout in pixels ends where a full one does.  Both run in CI.
+
+### Changed
+
+* **Less memory.**  A font file is read once and shared: the cell font, the
+  CJK fallback and the proportional faces used to keep their own copies (and
+  the reader copied each file twice on the way in).  On the 11.7 MB prose
+  benchmark the reader now peaks at 197 MB instead of 228 MB, 194 MB with
+  proportional text, and the first screen comes a little sooner.
 
 ### Fixed
 

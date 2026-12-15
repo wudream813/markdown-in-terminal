@@ -67,6 +67,10 @@ jobs:
             build/refresh-check "$f" 90 progressive
           done
           build/refresh-check /tmp/big/m40.md 50 progressive
+          # the page renderer's proportional text: measured in pixels, the
+          # partial relayout still has to end where a full one does
+          for f in demo/demo.md tests/fixtures/*.md; do build/refresh-check "$f" 90 progressive page; done
+          build/refresh-check /tmp/big/m40.md 50 progressive page
       - name: Tests (static build)
         run: BIN=./build-static/mdt sh tests/smoke.sh
       - uses: actions/upload-artifact@v4
@@ -100,6 +104,7 @@ jobs:
           for f in demo/demo.md tests/fixtures/*.md; do build-asan/refresh-check "$f"; done
           python3 tools/make_big_docs.py /tmp/big
           build-asan/refresh-check /tmp/big/m40.md 90 progressive
+          for f in demo/demo.md tests/fixtures/*.md; do build-asan/refresh-check "$f" 90 page; done
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: print_stacktrace=1,halt_on_error=1

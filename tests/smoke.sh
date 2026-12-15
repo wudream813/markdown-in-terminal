@@ -319,6 +319,8 @@ python3 tools/watch_test.py "$BIN" || exit 1
 
 echo "== the page renderer: --render=image (issue #4) =="
 python3 tools/page_test.py "$BIN" || exit 1
+echo "== page renderer: proportional text (--page-font) =="
+python3 tools/page_font_test.py "$BIN" || exit 1
 
 echo "== a theme change reaches the formulas (issue #3) =="
 python3 tools/theme_formula_test.py "$BIN" || exit 1

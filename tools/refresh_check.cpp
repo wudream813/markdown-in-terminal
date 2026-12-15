@@ -18,6 +18,7 @@
 
 #include "../src/mdmath.h"
 #include "../src/md.h"
+#include "../src/font.h"
 #include "../src/render.h"
 #include "../src/term.h"
 
@@ -25,11 +26,15 @@ using namespace mdt;
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: refresh-check file.md [width]\n");
+    fprintf(stderr, "usage: refresh-check file.md [width] [progressive] [page]\n");
     return 2;
   }
   int cols = argc > 2 ? atoi(argv[2]) : 90, rows = 40;
-  bool progressive = argc > 3 && std::string(argv[3]) == "progressive";
+  bool progressive = false, page = false;
+  for (int i = 3; i < argc; i++) {
+    if (std::string(argv[i]) == "progressive") progressive = true;
+    if (std::string(argv[i]) == "page") page = true;   // the page renderer's proportional text
+  }
   std::string text;
   if (!read_file(argv[1], text)) {
     fprintf(stderr, "cannot read %s\n", argv[1]);
@@ -59,6 +64,13 @@ int main(int argc, char** argv) {
   ro.progressive_layout = progressive;
   ro.progressive_min_blocks = 0;
   ro.progressive_first_ms = 0;  // nothing beyond what the first page needs
+  if (page) {
+    ro.big_headings = true;
+    auto pf = std::make_shared<PropFonts>();
+    std::string perr;
+    if (pf->init("sans", term.caps.cell_w, term.caps.cell_h, &perr)) view.set_prop_fonts(pf);
+    else fprintf(stderr, "note: %s - checking the cell layout\n", perr.c_str());
+  }
   view.set_options(ro);
   view.set_width(cols);
   view.set_view_rows(rows);

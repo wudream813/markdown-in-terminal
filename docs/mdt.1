@@ -65,8 +65,9 @@ Typeset formulas as bitmaps (default), transcription only, or not at all.
 .TP
 .B \-\-render=text|image
 \fBimage\fR is the page renderer, experimental: mdt draws the whole screen
-itself \- text in a monospace font of its own, pictures and formulas at their
-exact pixel position, level 1 and 2 headings at twice the size \- and sends it
+itself \- the text in a proportional font (see \fB\-\-page\-font\fR), pictures
+and formulas at their exact pixel position, level 1 and 2 headings at twice
+and one and a half times the size \- and sends it
 through the graphics protocol, one strip per text row.  Only rows that changed
 are sent, and a row the terminal has seen recently is reused, so scrolling a
 line costs one new row.  It needs a graphics protocol and the cell size in
@@ -74,6 +75,17 @@ pixels (\fB\-\-cell\fR when the terminal does not report it); without them mdt
 says so in the status bar and stays with text.  Behind a Windows console host
 (ConPTY) the strips do not survive, as with any picture.  \fB\-\-screenshot\fR
 honours it too.  The default is \fBtext\fR.
+.TP
+.B \-\-page\-font=sans|mono|FILE
+The text face of the page renderer.  \fBsans\fR (the default) takes a
+proportional font from the system (Segoe UI, Helvetica, Arial, DejaVu Sans,
+Noto Sans, Liberation Sans, ...) and wraps prose by its real widths; code
+blocks, tables and inline code keep the cell font.  A style the family has no
+file for (bold, italic) is synthesised, and characters the face lacks come
+from the CJK fallback.  \fBmono\fR draws everything in the cell font, as
+0.3.20 did.  A path names a font file; files of the same family next to it
+("Foo\-Bold.ttf", "Foo\-Italic.ttf") give the other styles.  Without a usable
+proportional font mdt says so and uses the cell font.
 .TP
 .B \-\-font\-px=N
 Override the derived formula font size.
@@ -179,7 +191,8 @@ Print the detected terminal capabilities and exit.
 .I ~/.config/mdt/config
 Defaults, one "key = value" per line: \fBtheme\fR, \fBgfx\fR, \fBmath\fR,
 \fBencoding\fR, \fBpanels\fR, \fBterminal_bg\fR, \fBscrollbar\fR,
-\fBline_numbers\fR, \fBsyntax\fR, \fBcode_fit\fR, \fBwatch\fR, \fBrender\fR.  The command line overrides
+\fBline_numbers\fR, \fBsyntax\fR, \fBcode_fit\fR, \fBwatch\fR, \fBrender\fR,
+\fBpage_font\fR.  The command line overrides
 the file.  On Windows the file is \fI%APPDATA%\\mdt\\config\fR; the environment
 variable \fBMDT_CONFIG\fR points somewhere else.
 .SH ENVIRONMENT

@@ -191,6 +191,11 @@ static void load_config(AppOptions* opts, bool lang_explicit) {
       opts->code_fit = truthy(val);
     } else if (key == "watch") {
       opts->watch = truthy(val);
+    } else if (key == "page_font" || key == "page-font") {
+      if (one_of(val, {"sans", "mono"}) || plat::regular_file_exists(val)) opts->page_font = val;
+      else fprintf(stderr, tr("mdt: %s:%zu: page_font: no such font file '%s'\n",
+                              "mdt: %s:%zu: page_font：找不到字体文件 '%s'\n"),
+                   path.c_str(), line_no, val.c_str());
     } else if (key == "render") {
       if (one_of(val, {"text", "image"})) opts->render = val;
       else fprintf(stderr, tr("mdt: %s:%zu: unknown render '%s'\n",
@@ -293,6 +298,12 @@ int main(int argc, char** argv) {
       if (!one_of(v, {"auto", "kitty", "iterm2", "sixel", "none"}))
         return usage_error(want_got("--gfx", "auto|kitty|iterm2|sixel|none", v));
       opts.gfx = v;
+      continue;
+    }
+    if (arg_value(a, "--page-font", &v)) {
+      if (!one_of(v, {"sans", "mono"}) && !plat::regular_file_exists(v))
+        return usage_error(want_got("--page-font", "sans|mono|FILE", v));
+      opts.page_font = v;
       continue;
     }
     if (arg_value(a, "--render", &v)) {

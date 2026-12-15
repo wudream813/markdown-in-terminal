@@ -67,6 +67,30 @@ struct BigText {
   int clip_y0 = 0, clip_y1 = 0;  // screen rows it may paint: [clip_y0, clip_y1)
 };
 
+// Proportional text for the page renderer (--render=image, PropFonts): one
+// laid-out line whose runs carry pixel positions.  The cell grid underneath
+// holds only the background; PageRaster draws the pieces on top.
+struct PropText {
+  int x0_px = 0;      // pixel x the piece positions count from
+  int y = 0;          // screen row of the line's top
+  int rows = 1;       // rows the face is centred in (2 for the big headings)
+  int face = 0;       // 0 body, 1 heading 1, 2 heading 2 (PropFonts::face)
+  struct Piece {
+    std::string text;
+    RGB fg{0, 0, 0};
+    RGB wash{0, 0, 0};
+    bool has_wash = false;  // inline code: a background behind the piece
+    bool mono = false;      // inline code in body text: the cell font, cell by cell
+    int style = 0;          // PropFont::Bold | PropFont::Italic
+    uint8_t attr = 0;       // A_UNDER, A_STRIKE, A_DIM
+    long px_u = 0;          // pen start, 1/64 px from x0_px
+  };
+  std::vector<Piece> pieces;
+  int clip_y0 = 0, clip_y1 = 0;   // screen rows it may paint: [clip_y0, clip_y1)
+};
+
+struct PropFonts;
+
 // Minimal highlighter for common languages (keywords/strings/comments/numbers).
 struct CodeHighlight {
   std::vector<std::vector<RGB>> colors;  // per line, per code point (0,0,0 = default)
@@ -192,6 +216,15 @@ class DocView {
   void draw(Screen& scr, int x0, int y0, int w, int h, int scroll_row);
   const std::vector<PlacedImage>& images() const { return images_; }
   const std::vector<BigText>& big_texts() const { return big_texts_; }
+  const std::vector<PropText>& prop_texts() const { return prop_texts_; }
+  // Page renderer: lay text out in these proportional faces (nullptr = the
+  // cell grid).  Returns whether it changed; the caller then relayouts.
+  bool set_prop_fonts(std::shared_ptr<PropFonts> f) {
+    if (f == prop_) return false;
+    prop_ = std::move(f);
+    return true;
+  }
+  bool prop_text() const { return prop_ != nullptr; }
   // Downloads that finished since the last call; the event loop then relayouts
   // and redraws.  Never blocks.
   bool poll_images();
@@ -240,6 +273,11 @@ class DocView {
     int x = 0, width = 0;
     int img = -1;  // index into assets_ for maths / inline images
     int rows = 1;
+    // Proportional text (page renderer): where the run starts, in 1/64 px
+    // from the line's origin column; x and width are then the cells it
+    // touches (for hit testing).  -1 = a cell run.  (Fits the padding: a Run
+    // stays 72 bytes.)
+    int px = -1;
   };
   struct TCell {
     std::string text;
@@ -306,6 +344,7 @@ class DocView {
     bool bars_custom = false;   // bars use bar_rgb instead of the quote colour
     bool band = false;          // callout titles get a light background band
     bool arrow_open = false;
+    uint8_t face = 0;           // proportional heading face (PropText::face)
   };
   struct BlockLayout {
     int block = 0;
@@ -354,6 +393,9 @@ class DocView {
   std::vector<BlockLayout> layout_;
   std::vector<PlacedImage> images_;
   std::vector<BigText> big_texts_;
+  std::vector<PropText> prop_texts_;
+  std::shared_ptr<PropFonts> prop_;
+  int prop_face_ = 0;               // the face build_lines measures with
   int clip_y0_ = 0, clip_y1_ = 0;   // the rows draw() was asked to fill
   mutable RemoteImageLoader loader_;   // remote pictures, fetched off-thread
   // Keeps the cell-formula bitmaps alive while the frame is being emitted:
@@ -428,6 +470,11 @@ class DocView {
   void directive_child_layout(BlockLayout& bl, const Block& sb, int& row, int indent,
                               const std::vector<int>& bars, const std::vector<RGB>& bar_cols,
                               bool custom, RGB bar_rgb);
+  // Proportional runs (page renderer): any on the line, a run's advance in
+  // 1/64 px, and placing a run at a pixel position (x/width follow).
+  static bool prop_line(const Line& l);
+  long run_u(const Run& r, int face) const;
+  void set_run_px(Run& r, long u, long w) const;
   void build_lines(const std::vector<Span>& spans, int indent, int width, const Span& base,
                    std::vector<Line>& out);
   void draw_line(Screen& scr, int x0, int y0, int w, const Line& line, int sy);
