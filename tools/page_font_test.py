@@ -218,15 +218,24 @@ def run(args, steps):
             elif time.time() - last > quiet:
                 return
 
+    def send(k):
+        # mdt may be gone already (Esc with no dialog open quits): Linux
+        # swallows a write to the orphaned pty, macOS answers EIO
+        try:
+            os.write(fd, k)
+            return True
+        except OSError:
+            return False
+
     drain(2.5 * SLOWDOWN)
     for k in steps:
         out.append(b"")
-        os.write(fd, k)
+        send(k)
         drain(1.0 * SLOWDOWN)
-    os.write(fd, b"\x1b")
-    drain(0.3)
-    os.write(fd, b"q")
-    drain(0.5)
+    if send(b"\x1b"):
+        drain(0.3)
+        if send(b"q"):
+            drain(0.5)
     try:
         os.close(fd)
     except OSError:
