@@ -1,5 +1,5 @@
 {
-    "version": "0.3.27",
+    "version": "0.3.28",
     "description": "Terminal Markdown reader: typeset maths, images, syntax highlighting",
     "homepage": "https://github.com/wudream813/markdown-in-terminal",
     "license": "MIT",
@@ -9,9 +9,9 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.27/mdt-0.3.27-win64.zip",
-            "hash": "99491e4b33b106d4be0dd572dbcc5fb7d3a99b89289c35d19f96ee2db2e42b27",
-            "extract_dir": "mdt-0.3.27-win64"
+            "url": "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.28/mdt-0.3.28-win64.zip",
+            "hash": "dfa205d9cbf7d6bcd070d690c86af594926e1db335920c98f809f864b63b5411",
+            "extract_dir": "mdt-0.3.28-win64"
         }
     },
     "bin": "mdt.exe",

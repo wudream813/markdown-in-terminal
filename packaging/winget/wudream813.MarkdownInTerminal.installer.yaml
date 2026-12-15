@@ -1,14 +1,14 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 PackageIdentifier: wudream813.MarkdownInTerminal
-PackageVersion: 0.3.27
+PackageVersion: 0.3.28
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-- RelativeFilePath: mdt-0.3.27-win64\mdt.exe
+- RelativeFilePath: mdt-0.3.28-win64\mdt.exe
   PortableCommandAlias: mdt
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.27/mdt-0.3.27-win64.zip
-  InstallerSha256: 99491E4B33B106D4BE0DD572DBCC5FB7D3A99B89289C35D19F96EE2DB2E42B27
+  InstallerUrl: https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.28/mdt-0.3.28-win64.zip
+  InstallerSha256: DFA205D9CBF7D6BCD070D690C86AF594926E1DB335920C98F809F864B63B5411
 ManifestType: installer
 ManifestVersion: 1.6.0

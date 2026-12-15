@@ -1,7 +1,7 @@
 class Mdt < Formula
   desc "Terminal Markdown reader: typeset maths, images, syntax highlighting"
   homepage "https://github.com/wudream813/markdown-in-terminal"
-  version "0.3.27"
+  version "0.3.28"
   license "MIT"
 
   # Prebuilt, self-contained binaries: Apple silicon on macOS, and fully
@@ -9,40 +9,40 @@ class Mdt < Formula
   # satisfy either way).
   on_macos do
     on_arm do
-      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.27/mdt-macos-arm64"
-      sha256 "04fe2f55c69c6a74dee9f1dcc43b27b1340dcb3d7832ace7e56ead8e9b490827"
+      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.28/mdt-macos-arm64"
+      sha256 "d1d53705950ba1afdfad5e14d4692bc1f7f8f7245cc0b3b568404016dafdad8c"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.27/mdt-linux-amd64"
-      sha256 "16d3ef534003efc7ff0014746b8621e9d146eb1ca001fa1de653130d17543702"
+      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.28/mdt-linux-amd64"
+      sha256 "ef51d60b03f23da93e8ca183a1b93fa981d4f4951bdc11eb22747395eb30314a"
     end
     on_arm do
-      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.27/mdt-linux-arm64"
-      sha256 "ec5bc6f37092483ee225a56f2d833491ec2a68459082f7499913f6477bedecb0"
+      url "https://github.com/wudream813/markdown-in-terminal/releases/download/v0.3.28/mdt-linux-arm64"
+      sha256 "4ecbde6f0dc8ebf0fdb11891705a8b6eab299850a63dd565efe10f0acb91d127"
     end
   end
 
   resource "man" do
-    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.27/docs/mdt.1"
-    sha256 "252465a4f466dad5f45cfa79da4039e078c6c712b08b42ee3cbb007e41ec633b"
+    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.28/docs/mdt.1"
+    sha256 "d86156bdeaa4ac68e27240da0d404cc85cb32d66d4206990e2075c568c570107"
   end
 
   resource "completion-bash" do
-    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.27/completions/mdt.bash"
-    sha256 "459f234d014740b9175043a080336dcf1a1fc3d6151c5c7b7dceab7e055902c4"
+    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.28/completions/mdt.bash"
+    sha256 "547821b2c632be94cd62eab0e8badc843e0f2d22cb407a6bb425558661828038"
   end
 
   resource "completion-zsh" do
-    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.27/completions/_mdt"
-    sha256 "c2ee2264f689290180842b9d67425ccde66c7e684fe32e38fe1f78d662196e46"
+    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.28/completions/_mdt"
+    sha256 "f42faf719973868fcc06a21a0745efeebeb8298f2fa68c3f80fabca09af07686"
   end
 
   resource "completion-fish" do
-    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.27/completions/mdt.fish"
-    sha256 "86d01a45e83e42a9539b0a16b82da7253c9080f9805e5c355c435ed9e0175e64"
+    url "https://raw.githubusercontent.com/wudream813/markdown-in-terminal/v0.3.28/completions/mdt.fish"
+    sha256 "9ce5b735fc6d507bd4751dadd17cc9a00c36f91396fac7b54456df03dab78091"
   end
 
   def install
